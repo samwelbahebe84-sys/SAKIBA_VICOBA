@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sakiba VICOBA — Vikundi na Michango</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 18px; }
+    .box { max-width: 980px; margin: 0 auto; background: #1e293b; padding: 22px; border-radius: 12px; }
+    h1, h2, h3 { margin: 0 0 8px; }
+    .muted { color: #94a3b8; margin: 0 0 14px; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 14px 0; }
+    .stat { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; }
+    .stat span { display: block; color: #94a3b8; font-size: 12px; }
+    .stat strong { font-size: 18px; color: #2dd4bf; }
+    input, select, textarea {
+      width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc;
+      border: 1px solid #334155; border-radius: 8px; padding: 10px; margin-bottom: 10px; font-size: 14px;
+    }
+    textarea { min-height: 75px; resize: vertical; }
+    button { border: none; border-radius: 8px; padding: 10px 14px; font-weight: bold; cursor: pointer; }
+    .primary { background: #14b8a6; color: #042f2e; }
+    .secondary { background: #475569; color: #fff; }
+    .edit { background: #3b82f6; color: #fff; }
+    .danger { background: #ef4444; color: #fff; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .profile-bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid #14b8a6; background: #0f172a; }
+    .avatar-sm { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1px solid #475569; background: #0f172a; }
+    .badge { display: inline-block; background: #0f172a; border: 1px solid #14b8a6; color: #2dd4bf; padding: 3px 9px; border-radius: 999px; font-size: 12px; }
+    .card { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 14px; margin-top: 10px; }
+    .details { white-space: pre-wrap; background: #1e293b; padding: 10px; border-radius: 8px; margin-top: 8px; line-height: 1.5; }
+    .ok { color: #2dd4bf; margin-bottom: 10px; }
+    .err { color: #f87171; margin-bottom: 10px; }
+    #printSheet { display: none; }
+
+    @media print {
+      body { background: #fff; color: #000; padding: 0; }
+      .box > :not(#printSheet) { display: none !important; }
+      #printSheet { display: block !important; background: #fff; color: #000; }
+      .stmt-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 12px; }
+      .stmt-table th, .stmt-table td { border: 1px solid #444; padding: 7px; text-align: left; }
+      .stmt-table th { background: #f1f5f9; }
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Mfumo wa VICOBA (Sakiba)</h1>
+    <p class="muted">Vikundi, Wasifu na Picha, Namba ya Mchango, Akiba, Mikopo na Marejesho</p>
+    <div id="msg"></div>
+
+    <div id="authBox">
+      <input id="email" type="email" placeholder="Barua pepe" />
+      <input id="password" type="password" placeholder="Nenosiri" />
+      <div class="row" style="justify-content:flex-start;">
+        <button class="primary" onclick="login()">Ingia</button>
+        <button class="secondary" onclick="signup()">Fungua Akaunti Mpya</button>
+        <button class="secondary" type="button" onclick="resetPasswordEmail()">Nimesahau Nenosiri</button>
+      </div>
+    </div>
+
+    <div id="appBox" style="display:none;">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="row">
+          <div class="profile-bar">
+            <img id="myAvatar" class="avatar" src="" alt="Picha ya wasifu" />
+            <div>
+              <div><strong id="myNameLabel">Mwanachama</strong> — <span class="muted" id="who"></span></div>
+              <div class="muted" id="myPhoneLabel" style="margin:0;">Namba: -</div>
+            </div>
+          </div>
+          <div class="row" style="gap:8px;">
+            <button class="secondary" type="button" onclick="togglePasswordBox()">Change Password</button>
+            <button class="secondary" type="button" onclick="logout()">Toka</button>
+          </div>
+        </div>
+
+        <div class="card" id="passwordBox" style="margin-top:12px; display:none;">
+          <h3>Badili Nenosiri (Change Password)</h3>
+          <div class="grid">
+            <input id="newPassword" type="password" placeholder="Nenosiri jipya (angalau herufi 6)" />
+            <input id="confirmPassword" type="password" placeholder="Rudia nenosiri jipya" />
+            <button class="edit" type="button" onclick="changePassword()">Hifadhi Nenosiri Jipya</button>
+            <button class="secondary" type="button" onclick="togglePasswordBox()">Funga</button>
+          </div>
+        </div>
+
+        <div class="grid" style="margin-top:12px;">
+          <input id="profileName" type="text" placeholder="Jina lako kamili" />
+          <input id="profilePhone" type="tel" placeholder="Namba ya simu / ya mchango (mfano: 0712345678)" />
+          <input id="avatarFile" type="file" accept="image/*" />
+          <button class="primary" type="button" onclick="saveProfile()">Hifadhi Wasifu na Picha</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Vikundi Vyako</h3>
+        <div class="grid">
+          <select id="groupSelect" onchange="selectGroup()"></select>
+          <input id="newGroupName" type="text" placeholder="Jina la kikundi kipya" />
+          <button class="primary" onclick="createGroup()">Unda Kikundi</button>
+        </div>
+        <div class="grid" style="margin-top:6px;">
+          <input id="joinCodeInput" type="text" placeholder="Weka msimbo wa kujiunga (mfano: VCB-4829)" />
+          <button class="secondary" onclick="joinGroup()">Jiunge na Kikundi</button>
+          <button class="secondary" type="button" onclick="printStatement()">Print Statement</button>
+        </div>
+        <p class="muted" id="activeGroupInfo" style="margin-top:8px;"></p>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span>Jumla ya Hisa / Akiba</span><strong id="sumSavings">TZS 0</strong></div>
+        <div class="stat"><span>Jumla ya Mikopo</span><strong id="sumLoans">TZS 0</strong></div>
+        <div class="stat"><span>Jumla ya Marejesho</span><strong id="sumRepayments">TZS 0</strong></div>
+        <div class="stat"><span>Salio la Mkopo Linalobaki</span><strong id="sumBalance">TZS 0</strong></div>
+      </div>
+
+      <form class="card" onsubmit="saveTx(event)">
+        <h3>Weka Mchango / Muamala</h3>
+        <input type="hidden" id="editId" />
+        <div class="grid">
+          <select id="kind">
+            <option value="Hisa / Akiba">Hisa / Akiba</option>
+            <option value="Mkopo">Mkopo</option>
+            <option value="Marejesho">Marejesho</option>
+            <option value="Jamii / Faini">Jamii / Faini</option>
+          </select>
+          <input id="member" type="text" placeholder="Jina la mwanachama" required />
+          <input id="contributorPhone" type="tel" placeholder="Namba ya mchango / simu" required />
+          <input id="amount" type="number" step="0.01" min="0" placeholder="Kiasi (TZS)" required />
+          <input id="state" type="text" placeholder="Hali (mfano: Amechangia / Imelipwa)" />
+        </div>
+        <input id="title" type="text" placeholder="Kichwa cha kikao au mchango" required />
+        <textarea id="notes" placeholder="Maelezo (riba, muda, mdhamini, tarehe...)"></textarea>
+        <div class="row" style="justify-content:flex-start;">
+          <button id="saveBtn" class="primary" type="submit">Tuma / Hifadhi Mchango</button>
+          <button id="cancelBtn" class="secondary" type="button" style="display:none;" onclick="resetForm()">Ghairi</button>
+        </div>
+      </form>
+
+      <div class="grid" style="margin-top:16px;">
+        <input id="search" type="text" placeholder="Tafuta mwanachama, namba, au kichwa..." oninput="renderTx()" />
+        <select id="filterKind" onchange="renderTx()">
+          <option value="ALL">Aina zote</option>
+          <option value="Hisa / Akiba">Hisa / Akiba</option>
+          <option value="Mkopo">Mkopo</option>
+          <option value="Marejesho">Marejesho</option>
+          <option value="Jamii / Faini">Jamii / Faini</option>
+        </select>
+      </div>
+
+      <div id="list"></div>
+    </div>
+
+    <div id="printSheet"></div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://fusawrvrajcmqrxlwhkv.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_NTIT1ZsxZcBfr8uhApQbmA_rwvutPl9";
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#334155"/><circle cx="40" cy="30" r="14" fill="#94a3b8"/><path d="M16 70c4-14 44-14 48 0" fill="#94a3b8"/></svg>`
+    );
+
+    let currentUser = null;
+    let profile = { full_name: "", phone_number: "", avatar_url: "" };
+    let groups = [];
+    let activeGroupId = null;
+    let transactions = [];
+    let txChannel = null;
+
+    function showMsg(text, isErr = false) {
+      const el = document.getElementById("msg");
+      el.textContent = text;
+      el.className = isErr ? "err" : "ok";
+    }
+
+    function fmtTZS(n) {
+      return "TZS " + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
+    }
+
+    function esc(s) {
+      const d = document.createElement("div");
+      d.textContent = s || "";
+      return d.innerHTML;
+    }
+
+    function togglePasswordBox() {
+      const box = document.getElementById("passwordBox");
+      box.style.display = box.style.display === "none" ? "block" : "none";
+    }
+
+    async function changePassword() {
+      const p1 = document.getElementById("newPassword").value;
+      const p2 = document.getElementById("confirmPassword").value;
+      if (p1.length < 6) return showMsg("Nenosiri jipya liwe na angalau herufi 6.", true);
+      if (p1 !== p2) return showMsg("Nenosiri jipya na kurudia havifanani.", true);
+
+      const { error } = await sb.auth.updateUser({ password: p1 });
+      if (error) return showMsg("Imeshindwa kubadili nenosiri: " + error.message, true);
+
+      document.getElementById("newPassword").value = "";
+      document.getElementById("confirmPassword").value = "";
+      togglePasswordBox();
+      showMsg("Nenosiri limebadilishwa kikamilifu.");
+    }
+
+    async function resetPasswordEmail() {
+      const email = document.getElementById("email").value.trim();
+      if (!email) return showMsg("Weka barua pepe yako kwanza, kisha bofya Nimesahau Nenosiri.", true);
+
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
+      if (error) return showMsg("Imeshindwa kutuma kiungo: " + error.message, true);
+      showMsg("Kiungo cha kubadili nenosiri kimetumwa kwenye barua pepe yako.");
+    }
+
+    async function login() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return showMsg("Kosa la kuingia: " + error.message, true);
+      checkSession();
+    }
+
+    async function signup() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const { error } = await sb.auth.signUp({ email, password });
+      if (error) return showMsg("Kosa la kufungua akaunti: " + error.message, true);
+      showMsg("Akaunti imeundwa. Thibitisha barua pepe (kama inahitajika) kisha ingia.");
+    }
+
+    async function logout() {
+      if (txChannel) {
+        await sb.removeChannel(txChannel);
+        txChannel = null;
+      }
+      await sb.auth.signOut();
+      currentUser = null;
+      groups = [];
+      transactions = [];
+      checkSession();
+    }
+
+    async function checkSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      currentUser = session?.user || null;
+      document.getElementById("authBox").style.display = currentUser ? "none" : "block";
+      document.getElementById("appBox").style.display = currentUser ? "block" : "none";
+      if (currentUser) {
+        document.getElementById("who").textContent = currentUser.email;
+        await loadProfile();
+        await loadGroups();
+      }
+    }
+
+    async function loadProfile() {
+      const { data } = await sb
+        .from("profiles")
+        .select("full_name, phone_number, avatar_url")
+        .eq("id", currentUser.id)
+        .maybeSingle();
+
+      profile = data || { full_name: "", phone_number: "", avatar_url: "" };
+      document.getElementById("profileName").value = profile.full_name || "";
+      document.getElementById("profilePhone").value = profile.phone_number || "";
+      document.getElementById("myNameLabel").textContent = profile.full_name || "Mwanachama";
+      document.getElementById("myPhoneLabel").textContent = "Namba: " + (profile.phone_number || "-");
+      document.getElementById("myAvatar").src = profile.avatar_url || DEFAULT_AVATAR;
+
+      if (!document.getElementById("member").value && profile.full_name) {
+        document.getElementById("member").value = profile.full_name;
+      }
+      if (!document.getElementById("contributorPhone").value && profile.phone_number) {
+        document.getElementById("contributorPhone").value = profile.phone_number;
+      }
+    }
+
+    async function saveProfile() {
+      if (!currentUser) return;
+      const fullName = document.getElementById("profileName").value.trim();
+      const phone = document.getElementById("profilePhone").value.trim();
+      const fileInput = document.getElementById("avatarFile");
+      let avatarUrl = profile.avatar_url || "";
+
+      if (fileInput.files && fileInput.files[0]) {
+        const file = fileInput.files[0];
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+        const path = `${currentUser.id}/avatar.${ext}`;
+
+        const { error: upErr } = await sb.storage
+          .from("avatars")
+          .upload(path, file, { upsert: true });
+        if (upErr) return showMsg("Imeshindwa kupakia picha: " + upErr.message, true);
+
+        const { data: pub } = sb.storage.from("avatars").getPublicUrl(path);
+        avatarUrl = `${pub.publicUrl}?t=${Date.now()}`;
+      }
+
+      const { error } = await sb.from("profiles").upsert([{
+        id: currentUser.id,
+        full_name: fullName,
+        phone_number: phone,
+        avatar_url: avatarUrl,
+        updated_at: new Date().toISOString()
+      }]);
+      if (error) return showMsg("Imeshindwa kuhifadhi wasifu: " + error.message, true);
+
+      fileInput.value = "";
+      showMsg("Wasifu na picha vimehifadhiwa.");
+      await loadProfile();
+    }
+
+    async function loadGroups() {
+      const { data: memberships, error: mErr } = await sb
+        .from("group_members")
+        .select("group_id, role");
+      if (mErr) return showMsg("Imeshindwa kupakia uanachama: " + mErr.message, true);
+
+      const ids = (memberships || []).map(m => m.group_id);
+      if (!ids.length) {
+        groups = [];
+        activeGroupId = null;
+        renderGroups();
+        renderStats();
+        document.getElementById("list").innerHTML = "<p class='muted'>Unda kikundi kipya au jiunge kwa msimbo wa kikundi.</p>";
+        return;
+      }
+
+      const { data: gData, error: gErr } = await sb
+        .from("vicoba_groups")
+        .select("id, name, join_code, created_by")
+        .in("id", ids)
+        .order("created_at", { ascending: false });
+      if (gErr) return showMsg("Imeshindwa kupakia vikundi: " + gErr.message, true);
+
+      const roleMap = Object.fromEntries((memberships || []).map(m => [m.group_id, m.role]));
+      groups = (gData || []).map(g => ({ ...g, role: roleMap[g.id] || "member" }));
+      if (!activeGroupId || !groups.some(g => g.id === activeGroupId)) {
+        activeGroupId = groups[0]?.id || null;
+      }
+      renderGroups();
+      await loadTransactions();
+      subscribeRealtime();
+    }
+
+    function renderGroups() {
+      const sel = document.getElementById("groupSelect");
+      sel.innerHTML = groups.map(g => `<option value="${g.id}">${esc(g.name)} (${g.role})</option>`).join("");
+      if (activeGroupId) sel.value = activeGroupId;
+      const g = groups.find(x => x.id === activeGroupId);
+      document.getElementById("activeGroupInfo").textContent = g
+        ? `Kikundi hai: ${g.name} | Msimbo wa kuwaalika wengine: ${g.join_code}`
+        : "Hakuna kikundi kilichochaguliwa.";
+    }
+
+    async function selectGroup() {
+      activeGroupId = document.getElementById("groupSelect").value;
+      renderGroups();
+      await loadTransactions();
+      subscribeRealtime();
+    }
+
+    async function createGroup() {
+      const name = document.getElementById("newGroupName").value.trim();
+      if (!name || !currentUser) return showMsg("Weka jina la kikundi.", true);
+      const code = "VCB-" + Math.floor(1000 + Math.random() * 9000);
+
+      const { data: g, error } = await sb
+        .from("vicoba_groups")
+        .insert([{ name, join_code: code, created_by: currentUser.id }])
+        .select()
+        .single();
+      if (error) return showMsg("Imeshindwa kuunda kikundi: " + error.message, true);
+
+      const { error: mErr } = await sb
+        .from("group_members")
+        .insert([{ group_id: g.id, user_id: currentUser.id, role: "admin" }]);
+      if (mErr) return showMsg("Kikundi kimeundwa lakini uanachama umeshindwa: " + mErr.message, true);
+
+      document.getElementById("newGroupName").value = "";
+      activeGroupId = g.id;
+      showMsg(`Kikundi "${name}" kimeundwa. Msimbo: ${code}`);
+      await loadGroups();
+    }
+
+    async function joinGroup() {
+      const code = document.getElementById("joinCodeInput").value.trim().toUpperCase();
+      if (!code || !currentUser) return showMsg("Weka msimbo wa kikundi.", true);
+
+      const { data: g, error } = await sb
+        .from("vicoba_groups")
+        .select("id, name")
+        .eq("join_code", code)
+        .single();
+      if (error || !g) return showMsg("Msimbo wa kikundi haukupatikana.", true);
+
+      const { error: mErr } = await sb
+        .from("group_members")
+        .upsert([{ group_id: g.id, user_id: currentUser.id, role: "member" }], { onConflict: "group_id,user_id" });
+      if (mErr) return showMsg("Imeshindwa kujiunga: " + mErr.message, true);
+
+      document.getElementById("joinCodeInput").value = "";
+      activeGroupId = g.id;
+      showMsg(`Umejiunga na kikundi "${g.name}".`);
+      await loadGroups();
+    }
+
+    function subscribeRealtime() {
+      if (txChannel) {
+        sb.removeChannel(txChannel);
+        txChannel = null;
+      }
+      if (!activeGroupId) return;
+
+      txChannel = sb
+        .channel("group-tx-" + activeGroupId)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "group_transactions", filter: `group_id=eq.${activeGroupId}` },
+          async () => { await loadTransactions(); }
+        )
+        .subscribe();
+    }
+
+    async function loadTransactions() {
+      if (!activeGroupId) {
+        transactions = [];
+        renderStats();
+        renderTx();
+        return;
+      }
+      const { data, error } = await sb
+        .from("group_transactions")
+        .select("*")
+        .eq("group_id", activeGroupId)
+        .order("created_at", { ascending: false });
+      if (error) return showMsg("Imeshindwa kupakia miamala: " + error.message, true);
+      transactions = data || [];
+      renderStats();
+      renderTx();
+    }
+
+    function renderStats() {
+      let savings = 0, loans = 0, repayments = 0;
+      for (const t of transactions) {
+        const amt = Number(t.amount || 0);
+        if (t.kind === "Hisa / Akiba") savings += amt;
+        else if (t.kind === "Mkopo") loans += amt;
+        else if (t.kind === "Marejesho") repayments += amt;
+      }
+      document.getElementById("sumSavings").textContent = fmtTZS(savings);
+      document.getElementById("sumLoans").textContent = fmtTZS(loans);
+      document.getElementById("sumRepayments").textContent = fmtTZS(repayments);
+      document.getElementById("sumBalance").textContent = fmtTZS(Math.max(0, loans - repayments));
+    }
+
+    async function saveTx(e) {
+      e.preventDefault();
+      if (!activeGroupId || !currentUser) return showMsg("Chagua au unda kikundi kwanza.", true);
+
+      const id = document.getElementById("editId").value;
+      const memberName = document.getElementById("member").value.trim();
+      const amount = Number(document.getElementById("amount").value);
+      const payload = {
+        group_id: activeGroupId,
+        created_by: currentUser.id,
+        kind: document.getElementById("kind").value,
+        member_name: memberName,
+        contributor_phone: document.getElementById("contributorPhone").value.trim(),
+        contributor_avatar: profile.avatar_url || null,
+        amount,
+        status: document.getElementById("state").value.trim() || "Amechangia",
+        title: document.getElementById("title").value.trim(),
+        notes: document.getElementById("notes").value.trim() || null
+      };
+
+      if (id) {
+        const { error } = await sb.from("group_transactions").update(payload).eq("id", id);
+        if (error) return showMsg("Imeshindwa kusasisha: " + error.message, true);
+        showMsg(`${memberName}: mchango wa ${fmtTZS(amount)} umesasishwa.`);
+      } else {
+        const { data: inserted, error } = await sb
+          .from("group_transactions")
+          .insert([payload])
+          .select()
+          .single();
+        if (error) return showMsg("Imeshindwa kuhifadhi: " + error.message, true);
+        if (inserted) {
+          transactions = [inserted, ...transactions];
+          renderStats();
+          renderTx();
+        }
+        showMsg(`${memberName} amechangia ${fmtTZS(amount)} — imeonekana moja kwa moja.`);
+      }
+      resetForm();
+      await loadTransactions();
+    }
+
+    function startEdit(id) {
+      const t = transactions.find(x => x.id === id);
+      if (!t) return;
+      document.getElementById("editId").value = t.id;
+      document.getElementById("kind").value = t.kind;
+      document.getElementById("member").value = t.member_name;
+      document.getElementById("contributorPhone").value = t.contributor_phone || "";
+      document.getElementById("amount").value = t.amount;
+      document.getElementById("state").value = t.status || "";
+      document.getElementById("title").value = t.title;
+      document.getElementById("notes").value = t.notes || "";
+      document.getElementById("saveBtn").textContent = "Sasisha Mchango";
+      document.getElementById("cancelBtn").style.display = "inline-block";
+    }
+
+    function resetForm() {
+      document.getElementById("editId").value = "";
+      document.getElementById("member").value = profile.full_name || "";
+      document.getElementById("contributorPhone").value = profile.phone_number || "";
+      document.getElementById("amount").value = "";
+      document.getElementById("state").value = "";
+      document.getElementById("title").value = "";
+      document.getElementById("notes").value = "";
+      document.getElementById("saveBtn").textContent = "Tuma / Hifadhi Mchango";
+      document.getElementById("cancelBtn").style.display = "none";
+    }
+
+    async function removeTx(id) {
+      const { error } = await sb.from("group_transactions").delete().eq("id", id);
+      if (error) return showMsg("Imeshindwa kufuta: " + error.message, true);
+      showMsg("Muamala umefutwa.");
+      await loadTransactions();
+    }
+
+    function getFilteredTx() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      const kind = document.getElementById("filterKind").value;
+      return {
+        q,
+        kind,
+        rows: transactions.filter(t => {
+          const matchKind = kind === "ALL" || t.kind === kind;
+          const matchText = !q
+            || (t.title || "").toLowerCase().includes(q)
+            || (t.member_name || "").toLowerCase().includes(q)
+            || (t.contributor_phone || "").toLowerCase().includes(q)
+            || (t.notes || "").toLowerCase().includes(q);
+          return matchKind && matchText;
+        })
+      };
+    }
+
+    function renderTx() {
+      const { rows } = getFilteredTx();
+      const list = document.getElementById("list");
+      if (!rows.length) {
+        list.innerHTML = "<p class='muted'>Hakuna michango katika kikundi hiki bado.</p>";
+        return;
+      }
+      list.innerHTML = rows.map(t => `
+        <div class="card">
+          <div class="row">
+            <div class="profile-bar">
+              <img class="avatar-sm" src="${esc(t.contributor_avatar || DEFAULT_AVATAR)}" alt="Picha" />
+              <div>
+                <strong>${esc(t.member_name)}</strong> <span class="badge">Amechangia ${fmtTZS(t.amount)}</span>
+                <div class="muted" style="margin:2px 0 0;">Namba: ${esc(t.contributor_phone || "-")} | ${esc(t.kind)}</div>
+              </div>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button class="edit" onclick="startEdit('${t.id}')">Hariri</button>
+              <button class="danger" onclick="removeTx('${t.id}')">Futa</button>
+            </div>
+          </div>
+          <div class="details">Kichwa: ${esc(t.title)}
+Hali: ${esc(t.status || "Amechangia")}
+Maelezo: ${esc(t.notes || "-")}</div>
+        </div>
+      `).join("");
+    }
+
+    function printStatement() {
+      if (!activeGroupId) return showMsg("Chagua kikundi kwanza kabla ya ku-print statement.", true);
+      const g = groups.find(x => x.id === activeGroupId);
+      const { q, kind, rows } = getFilteredTx();
+
+      let savings = 0, loans = 0, repayments = 0;
+      for (const t of rows) {
+        const amt = Number(t.amount || 0);
+        if (t.kind === "Hisa / Akiba") savings += amt;
+        else if (t.kind === "Mkopo") loans += amt;
+        else if (t.kind === "Marejesho") repayments += amt;
+      }
+
+      document.getElementById("printSheet").innerHTML = `
+        <h2 style="margin:0 0 4px;">Taarifa ya Miamala (Statement) — ${esc(g?.name || "Kikundi")}</h2>
+        <div>Msimbo wa Kikundi: <strong>${esc(g?.join_code || "-")}</strong> | Imetolewa: ${new Date().toLocaleString("sw-TZ")}</div>
+        <div>Akaunti: ${esc(currentUser?.email || "-")} | Chuja: ${esc(kind)}${q ? ` ("${esc(q)}")` : ""}</div>
+        <hr style="margin:10px 0;" />
+        <div>
+          <strong>Hisa / Akiba:</strong> ${fmtTZS(savings)} &nbsp;|&nbsp;
+          <strong>Mikopo:</strong> ${fmtTZS(loans)} &nbsp;|&nbsp;
+          <strong>Marejesho:</strong> ${fmtTZS(repayments)} &nbsp;|&nbsp;
+          <strong>Salio la Mkopo:</strong> ${fmtTZS(Math.max(0, loans - repayments))}
+        </div>
+        <table class="stmt-table">
+          <thead>
+            <tr>
+              <th>Tarehe</th><th>Mwanachama</th><th>Namba</th><th>Aina</th><th>Kichwa</th><th>Hali</th><th>Kiasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(t => `
+              <tr>
+                <td>${new Date(t.created_at).toLocaleDateString("sw-TZ")}</td>
+                <td>${esc(t.member_name)}</td>
+                <td>${esc(t.contributor_phone || "-")}</td>
+                <td>${esc(t.kind)}</td>
+                <td>${esc(t.title)}</td>
+                <td>${esc(t.status || "Amechangia")}</td>
+                <td>${fmtTZS(t.amount)}</td>
+              </tr>
+            `).join("") || `<tr><td colspan="7">Hakuna miamala ya kuonyesha.</td></tr>`}
+          </tbody>
+        </table>
+      `;
+      window.print();
+    }
+
+    checkSession();
+  </script>
+</body>
+</html>

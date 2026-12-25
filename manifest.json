@@ -1,0 +1,10 @@
+{
+  "name": "Sakiba Secure Store",
+  "short_name": "SakibaVault",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "description": "Hifadhi binafsi iliyolindwa na Supabase Auth & RLS"
+}
