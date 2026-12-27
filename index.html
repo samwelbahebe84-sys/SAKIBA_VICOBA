@@ -632,6 +632,31 @@ Maelezo: ${esc(t.notes || "-")}</div>
     }
 
     checkSession();
+function subscribeSakibaRealtime() {
+  const sb = window.supabaseClient || (window.supabase && typeof window.supabase.createClient === "function"
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : window.supabase);
+
+  if (!sb || typeof sb.channel !== "function") return;
+
+  window.supabaseClient = sb;
+
+  sb.channel("sakiba-vicoba-live")
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "group_members",
+      },
+      () => {
+        if (typeof renderTx === "function") renderTx();
+      }
+    )
+    .subscribe();
+}
+
+window.addEventListener("DOMContentLoaded", subscribeSakibaRealtime);
   </script>
 </body>
 </html>
