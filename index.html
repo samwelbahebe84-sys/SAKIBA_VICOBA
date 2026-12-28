@@ -593,7 +593,7 @@ Maelezo: ${esc(t.notes || "-")}</div>
         const amt = Number(t.amount || 0);
         if (t.kind === "Hisa / Akiba") savings += amt;
         else if (t.kind === "Mkopo") loans += amt;
-        else if (t.kind === "Marejesho") repayments += amt;
+        else if (t.kind === "Marejesho") repayments += amt
       }
 
       document.getElementById("printSheet").innerHTML = `
@@ -657,6 +657,61 @@ function subscribeSakibaRealtime() {
 }
 
 window.addEventListener("DOMContentLoaded", subscribeSakibaRealtime);
+const GROUP_ID = '098a2f8c-a1e1-40d6-b8ca-1a497934b032';
+
+const SakibaAccess = {
+  isAdmin: false,
+  permissions: new Set(),
+
+  async load(supabase, userId) {
+    const { data: member } = await supabase
+      .from('group_members')
+      .select('role')
+      .eq('group_id', GROUP_ID)
+      .eq('user_id', userId)
+      .single();
+
+    this.isAdmin = member?.role === 'admin';
+
+    const { data: perms } = await supabase
+      .from('member_permissions')
+      .select('permission')
+      .eq('group_id', GROUP_ID)
+      .eq('user_id', userId);
+
+    this.permissions = new Set((perms || []).map(p => p.permission));
+    this.applyUI();
+  },
+
+  can(perm) {
+    return this.isAdmin || this.permissions.has(perm);
+  },
+
+  applyUI() {
+    document.querySelectorAll('[data-admin-only]').forEach(el => {
+      el.style.display = this.isAdmin ? '' : 'none';
+    });
+    document.querySelectorAll('[data-perm]').forEach(el => {
+      const needed = el.getAttribute('data-perm');
+      el.style.display = this.can(needed) ? '' : 'none';
+    });
+  },
+
+  async confirmTx(supabase, txId) {
+    const { error } = await supabase.rpc('confirm_transaction', { p_tx_id: txId });
+    if (error) throw error;
+  },
+
+  async setPermission(supabase, userId, permission, allow) {
+    const { error } = await supabase.rpc('set_member_permission', {
+      p_group_id: GROUP_ID,
+      p_user_id: userId,
+      p_permission: permission,
+      p_allow: allow
+    });
+    if (error) throw error;
+  }
+};    
   </script>
 </body>
 </html>
